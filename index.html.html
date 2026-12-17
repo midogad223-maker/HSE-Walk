@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#064e3b">
+    <title>نظام متابعة جولات السلامة اليومية | HSE Daily Walk Tracker</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Cairo & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            font-family: 'Cairo', 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: 88px;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .glass-header {
+            background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%);
+        }
+        .risk-high-badge {
+            background-color: #fee2e2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+        .risk-medium-badge {
+            background-color: #ffedd5;
+            color: #c2410c;
+            border: 1px solid #fed7aa;
+        }
+        .risk-low-badge {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+        }
+        .status-closed-badge {
+            background-color: #dcfce7;
+            color: #15803d;
+            border: 1px solid #bbf7d0;
+        }
+        .status-open-badge {
+            background-color: #fef3c7;
+            color: #b45309;
+            border: 1px solid #fde68a;
+        }
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+        .live-dot {
+            animation: pulse-soft 1.8s infinite;
+        }
+        .spinner {
+            border: 2.5px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 2.5px solid #ffffff;
+            width: 16px;
+            height: 16px;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased select-none sm:select-auto">
+
+    <!-- Top App Header -->
+    <header class="glass-header text-white sticky top-0 z-40 shadow-lg rounded-b-2xl">
+        <div class="max-w-4xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="bg-emerald-500/20 border border-emerald-400/30 p-2 rounded-xl flex items-center justify-center shrink-0">
+                    <i data-lucide="shield-check" class="w-6 h-6 text-emerald-400"></i>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-sm sm:text-lg font-extrabold leading-tight tracking-tight truncate">جولات السلامة اليومية</h1>
+                    <p class="text-[11px] text-emerald-200/90 font-medium truncate">HSE Daily Walk • فريق السلامة</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2 shrink-0">
+                <!-- Live Cloud Status Pill -->
+                <div id="syncBadge" class="flex items-center gap-1.5 bg-amber-500/20 px-2.5 py-1.5 rounded-full text-[11px] border border-amber-400/40 transition">
+                    <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 live-dot"></span>
+                    <span id="syncText" class="font-bold text-amber-200">جاري الاتصال بالسحابة...</span>
+                </div>
+                <!-- Quick Excel Export -->
+                <button onclick="exportToCSV()" title="تصدير تقرير Excel" class="bg-white/10 hover:bg-white/20 active:scale-95 transition p-2 rounded-xl border border-white/15 flex items-center gap-1 text-xs font-bold">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-300"></i>
+                    <span class="hidden sm:inline">Excel</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Main Content Container -->
+    <main class="max-w-4xl mx-auto px-3 sm:px-4 pt-4">
+
+        <!-- VIEW 1: DASHBOARD & FEED -->
+        <section id="view-dashboard" class="space-y-4">
+            
+            <!-- Error Banner (Hidden unless connection fails) -->
+            <div id="errorBanner" class="hidden bg-red-50 border border-red-300 rounded-2xl p-3 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 text-red-900 text-xs">
+                    <i data-lucide="wifi-off" class="w-5 h-5 text-red-600 shrink-0"></i>
+                    <div>
+                        <p class="font-extrabold">تعذر الاتصال بقاعدة البيانات السحابية</p>
+                        <p id="errorBannerMsg" class="text-[11px] text-red-800">تأكد من اتصال الإنترنت أو مراجعة إعدادات Firebase Firestore.</p>
+                    </div>
+                </div>
+                <button onclick="retryConnection()" class="shrink-0 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold px-3 py-2 rounded-xl">
+                    إعادة المحاولة
+                </button>
+            </div>
+
+            <!-- 4 Summary KPI Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-slate-500 mb-1">
+                        <span class="text-xs font-bold">إجمالي الملاحظات</span>
+                        <i data-lucide="clipboard-list" class="w-4 h-4 text-slate-600"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-total" class="text-2xl font-extrabold text-slate-800">0</span>
+                        <span class="text-[11px] text-slate-400">ملاحظة</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-amber-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-amber-700 mb-1">
+                        <span class="text-xs font-bold">مفتوحة</span>
+                        <i data-lucide="clock" class="w-4 h-4 text-amber-600"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-open" class="text-2xl font-extrabold text-amber-600">0</span>
+                        <span class="text-[11px] text-amber-600/70">قيد التنفيذ</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-emerald-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-emerald-700 mb-1">
+                        <span class="text-xs font-bold">مغلقة</span>
+                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <span id="kpi-closed" class="text-2xl font-extrabold text-emerald-600">0</span>
+                        <span id="kpi-rate" class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">0%</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-red-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-red-700 mb-1">
+                        <span class="text-xs font-bold">خطورة عالية</span>
+                        <i data-lucide="alert-triangle" class="w-4 h-4 text-red-600"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-high" class="text-2xl font-extrabold text-red-600">0</span>
+                        <span class="text-[11px] text-red-600/70">مفتوح عاجل</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search & Filters Card -->
+            <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200/80 space-y-2.5">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="searchInput" oninput="renderObservations()" placeholder="ابحث في الوصف، الإجراء، القسم، أو رقم الملاحظة..." 
+                           class="w-full bg-slate-50 border border-slate-200 rounded-xl pr-10 pl-3 py-2 text-sm focus:outline-none focus:border-emerald-600 focus:bg-white transition">
+                </div>
+
+                <!-- Status & Risk Filter Pills -->
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                    <button onclick="setQuickFilter('status', 'ALL')" id="filter-status-ALL" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-800 text-white transition">الكل</button>
+                    <button onclick="setQuickFilter('status', 'OPEN')" id="filter-status-OPEN" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600 hover:bg-slate-200 transition">مفتوح</button>
+                    <button onclick="setQuickFilter('status', 'CLOSED')" id="filter-status-CLOSED" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600 hover:bg-slate-200 transition">مغلق</button>
+                    <span class="text-slate-300 mx-0.5">|</span>
+                    <button onclick="setQuickFilter('risk', 'ALL')" id="filter-risk-ALL" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-200 text-slate-800 transition">كل المستويات</button>
+                    <button onclick="setQuickFilter('risk', 'HIGH')" id="filter-risk-HIGH" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-red-50 text-red-700 border border-red-200 transition">عالي</button>
+                    <button onclick="setQuickFilter('risk', 'MEDIUM')" id="filter-risk-MEDIUM" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-orange-50 text-orange-700 border border-orange-200 transition">متوسط</button>
+                    <button onclick="setQuickFilter('risk', 'LOW')" id="filter-risk-LOW" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-sky-50 text-sky-700 border border-sky-200 transition">منخفض</button>
+                </div>
+
+                <!-- Dropdown Filters (Department & Reporter) -->
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="filterDepartment" onchange="renderObservations()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-600">
+                        <option value="ALL">جميع الأقسام والمناطق</option>
+                    </select>
+                    <select id="filterReporter" onchange="renderObservations()" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-600">
+                        <option value="ALL">جميع أعضاء الفريق</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Observations Feed Header -->
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="list-filter" class="w-4 h-4 text-emerald-700"></i>
+                    <span>سجل الملاحظات المباشر (<span id="filteredCount">0</span>)</span>
+                </h2>
+                <button onclick="resetAllFilters()" class="text-xs text-emerald-700 font-bold hover:underline">إعادة ضبط الفلاتر</button>
+            </div>
+
+            <!-- Observations Feed List -->
+            <div id="observationsList" class="space-y-3 pb-4">
+                <div class="bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
+                    <div class="w-8 h-8 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                    <p class="text-xs font-bold text-slate-500">جاري تحميل الملاحظات من السحابة...</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: ADD NEW OBSERVATION FORM -->
+        <section id="view-add" class="hidden space-y-4 pb-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="bg-emerald-900 text-white px-4 py-3.5 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-emerald-300"></i>
+                        <h2 class="font-bold text-base">تسجيل ملاحظة سلامة جديدة</h2>
+                    </div>
+                    <button onclick="switchTab('dashboard')" class="text-emerald-200 hover:text-white text-xs font-bold flex items-center gap-1">
+                        <span>إلغاء</span>
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <form id="newObservationForm" onsubmit="handleCreateObservation(event)" class="p-4 space-y-4">
+                    
+                    <!-- Reporter & Department -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">الشخص المُبلّغ <span class="text-red-500">*</span></label>
+                            <select id="inputReporter" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:bg-white">
+                                <option value="" disabled selected>اختر اسمك من القائمة...</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">القسم / المنطقة <span class="text-red-500">*</span></label>
+                            <select id="inputDepartment" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:bg-white">
+                                <option value="" disabled selected>اختر القسم / المنطقة...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Category & Discovery Date -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">تصنيف الملاحظة <span class="text-red-500">*</span></label>
+                            <select id="inputCategory" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:bg-white">
+                                <option value="وضع غير آمن (Unsafe Condition)">وضع غير آمن (Unsafe Condition)</option>
+                                <option value="تصرف غير آمن (Unsafe Act)">تصرف غير آمن (Unsafe Act)</option>
+                                <option value="ملاحظة إيجابية">ملاحظة إيجابية (Positive Observation)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">تاريخ ووقت الاكتشاف <span class="text-red-500">*</span></label>
+                            <input type="datetime-local" id="inputDiscoveryDate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:bg-white">
+                        </div>
+                    </div>
+
+                    <!-- Risk Level Radio Cards -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">درجة الخطورة <span class="text-red-500">*</span></label>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="riskLevel" value="HIGH" class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 peer-checked:border-red-600 peer-checked:bg-red-50 peer-checked:text-red-800 font-bold text-xs flex flex-col items-center gap-1 transition">
+                                    <span class="w-3 h-3 rounded-full bg-red-600"></span>
+                                    <span>عالي (High)</span>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="riskLevel" value="MEDIUM" checked class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:text-orange-800 font-bold text-xs flex flex-col items-center gap-1 transition">
+                                    <span class="w-3 h-3 rounded-full bg-orange-500"></span>
+                                    <span>متوسط (Medium)</span>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="riskLevel" value="LOW" class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 peer-checked:border-sky-500 peer-checked:bg-sky-50 peer-checked:text-sky-800 font-bold text-xs flex flex-col items-center gap-1 transition">
+                                    <span class="w-3 h-3 rounded-full bg-sky-500"></span>
+                                    <span>منخفض (Low)</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Photo Capture / Upload (Before Photo) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">صورة الملاحظة (قبل التصحيح)</label>
+                        <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 bg-slate-50 text-center relative">
+                            <input type="file" id="inputBeforePhoto" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'before')" class="hidden">
+                            
+                            <div id="beforePhotoPlaceholder" class="py-3 flex flex-col items-center justify-center gap-2">
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="triggerCamera('inputBeforePhoto', true)" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+                                        <i data-lucide="camera" class="w-4 h-4"></i>
+                                        <span>التقاط بالكاميرا</span>
+                                    </button>
+                                    <button type="button" onclick="triggerCamera('inputBeforePhoto', false)" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+                                        <i data-lucide="image" class="w-4 h-4"></i>
+                                        <span>من المعرض</span>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-400">يتم ضغط الصورة تلقائياً لسرعة الرفع السحابي</p>
+                            </div>
+
+                            <div id="beforePhotoPreviewContainer" class="hidden relative">
+                                <img id="beforePhotoPreview" src="" alt="معاينة الصورة" class="max-h-56 mx-auto rounded-xl object-contain shadow-sm border border-slate-200">
+                                <button type="button" onclick="clearPhoto('before')" class="absolute top-2 left-2 bg-red-600 text-white p-1.5 rounded-full shadow-md hover:bg-red-700">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Observation Details -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">وصف الملاحظة <span class="text-red-500">*</span></label>
+                        <textarea id="inputDescription" rows="3" required placeholder="اشرح الملاحظة بالتفصيل ومكانها داخل القسم..." 
+                                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:bg-white"></textarea>
+                    </div>
+
+                    <!-- Required Corrective Action -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">الإجراء التصحيحي المطلوب</label>
+                        <textarea id="inputAction" rows="2" placeholder="مثال: تركيب غطاء حماية / إزالة العائق / التنبيه على العامل..." 
+                                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:bg-white"></textarea>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <div class="pt-2">
+                        <button type="submit" id="submitObsBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-extrabold py-3.5 rounded-2xl shadow-lg shadow-emerald-700/20 flex items-center justify-center gap-2 text-sm transition">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                            <span>حفظ وإرسال الملاحظة للفريق</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- VIEW 3: REPORTS & SETTINGS -->
+        <section id="view-reports" class="hidden space-y-4 pb-6">
+            
+            <!-- Export & Team Share Card -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-3.5">
+                <div>
+                    <h2 class="text-base font-extrabold text-slate-800">التقارير ومشاركة التطبيق</h2>
+                    <p class="text-xs text-slate-500">تصدير سجل الجولات إلى Excel أو مشاركة رابط التطبيق مع الفريق</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button onclick="exportToCSV()" class="w-full bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-extrabold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>تصدير تقرير Excel (CSV)</span>
+                    </button>
+
+                    <button onclick="shareAppLinkWithTeam()" class="w-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-extrabold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                        <i data-lucide="share-2" class="w-4 h-4 text-emerald-400"></i>
+                        <span>مشاركة رابط التطبيق مع الفريق</span>
+                    </button>
+                </div>
+
+                <button onclick="shareSystemWhatsApp()" class="w-full bg-[#25D366] hover:bg-[#20bd5a] active:scale-95 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                    <span>إرسال ملخص الملاحظات المفتوحة عبر واتساب</span>
+                </button>
+            </div>
+
+            <!-- Analytics Card -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-4">
+                <div>
+                    <h3 class="text-xs font-extrabold text-slate-700 mb-2.5 flex items-center gap-1.5">
+                        <i data-lucide="building-2" class="w-4 h-4 text-emerald-700"></i>
+                        <span>توزيع الملاحظات حسب الأقسام</span>
+                    </h3>
+                    <div id="deptStatsContainer" class="space-y-2.5"></div>
+                </div>
+
+                <hr class="border-slate-100">
+
+                <div>
+                    <h3 class="text-xs font-extrabold text-slate-700 mb-2.5 flex items-center gap-1.5">
+                        <i data-lucide="users" class="w-4 h-4 text-emerald-700"></i>
+                        <span>مشاركات أعضاء الفريق</span>
+                    </h3>
+                    <div id="teamStatsContainer" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+                </div>
+            </div>
+
+            <!-- Collapsible Advanced Firebase Configuration Box -->
+            <details class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden group">
+                <summary class="px-4 py-3.5 cursor-pointer flex items-center justify-between text-xs font-extrabold text-slate-700 hover:bg-slate-50 select-none">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="database" class="w-4 h-4 text-emerald-700"></i>
+                        <span>إعدادات الربط السحابي المتقدمة (Firebase Config)</span>
+                    </div>
+                    <span class="text-[11px] text-emerald-700 font-bold">مُفعّل تلقائياً (hse-walk)</span>
+                </summary>
+                <div class="p-4 pt-2 border-t border-slate-100 space-y-3">
+                    <p class="text-[11px] text-slate-500">
+                        التطبيق مربوط مسبقاً بمشروع <strong>hse-walk</strong>. يمكنك مراجعة أو تحديث كود الربط أدناه عند الحاجة:
+                    </p>
+                    <textarea id="firebaseConfigInput" rows="7" dir="ltr" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-mono text-left focus:outline-none focus:border-emerald-600"></textarea>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="updateCustomFirebaseConfig()" class="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 px-3 rounded-xl text-xs">
+                            تحديث وحفظ الإعدادات
+                        </button>
+                        <button type="button" onclick="resetDefaultFirebaseConfig()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-3 rounded-xl text-xs">
+                            استعادة الافتراضي
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+        </section>
+
+    </main>
+
+    <!-- Bottom Mobile Navigation Bar -->
+    <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+        <div class="max-w-4xl mx-auto flex items-center justify-around h-16 px-2">
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="flex flex-col items-center justify-center w-full h-full text-emerald-800 font-extrabold transition">
+                <i data-lucide="layout-dashboard" class="w-5 h-5 mb-1"></i>
+                <span class="text-[11px]">لوحة المتابعة</span>
+            </button>
+
+            <button onclick="switchTab('add')" id="nav-add" class="flex flex-col items-center justify-center w-full h-full -mt-5">
+                <div class="bg-emerald-700 hover:bg-emerald-800 text-white w-14 h-14 rounded-2xl shadow-lg shadow-emerald-700/30 flex items-center justify-center border-4 border-white active:scale-95 transition">
+                    <i data-lucide="plus" class="w-7 h-7"></i>
+                </div>
+                <span class="text-[11px] font-extrabold text-slate-700 mt-0.5">إضافة ملاحظة +</span>
+            </button>
+
+            <button onclick="switchTab('reports')" id="nav-reports" class="flex flex-col items-center justify-center w-full h-full text-slate-400 font-bold hover:text-slate-600 transition">
+                <i data-lucide="bar-chart-3" class="w-5 h-5 mb-1"></i>
+                <span class="text-[11px]">التقارير والإعدادات</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- CLOSE FINDING MODAL -->
+    <div id="closeModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="bg-emerald-900 text-white px-4 py-3.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="check-circle" class="w-5 h-5 text-emerald-300"></i>
+                    <h3 class="font-bold text-sm">إغلاق الملاحظة وتوثيق التصحيح</h3>
+                </div>
+                <button onclick="closeCloseModal()" class="text-emerald-200 hover:text-white p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="closeFindingForm" onsubmit="handleCloseFindingSubmit(event)" class="p-4 space-y-3.5 overflow-y-auto">
+                <input type="hidden" id="closeObsId">
+                
+                <div id="closeObsSummary" class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1"></div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">القائم بالإغلاق <span class="text-red-500">*</span></label>
+                        <select id="closeBySelect" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600">
+                            <option value="" disabled selected>اختر الاسم...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">تاريخ ووقت الإغلاق <span class="text-red-500">*</span></label>
+                        <input type="datetime-local" id="closeDateInput" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">إجراء الإغلاق (ما تم تنفيذه) <span class="text-red-500">*</span></label>
+                    <textarea id="closeNotesInput" rows="2" required placeholder="اكتب الإجراء الذي تم تنفيذه لإزالة الخطر..." 
+                              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-600"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">صورة ما بعد التصحيح (اختياري)</label>
+                    <div class="border-2 border-dashed border-slate-300 rounded-2xl p-2.5 bg-slate-50 text-center">
+                        <input type="file" id="inputAfterPhoto" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'after')" class="hidden">
+                        
+                        <div id="afterPhotoPlaceholder" class="py-2 flex justify-center gap-2">
+                            <button type="button" onclick="triggerCamera('inputAfterPhoto', true)" class="bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                                <i data-lucide="camera" class="w-4 h-4"></i>
+                                <span>تصوير بعد التصحيح</span>
+                            </button>
+                            <button type="button" onclick="triggerCamera('inputAfterPhoto', false)" class="bg-white text-slate-700 border border-slate-300 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                                <i data-lucide="image" class="w-4 h-4"></i>
+                                <span>اختيار صورة</span>
+                            </button>
+                        </div>
+
+                        <div id="afterPhotoPreviewContainer" class="hidden relative">
+                            <img id="afterPhotoPreview" src="" alt="بعد التصحيح" class="max-h-40 mx-auto rounded-xl object-contain border border-slate-200">
+                            <button type="button" onclick="clearPhoto('after')" class="absolute top-1.5 left-1.5 bg-red-600 text-white p-1 rounded-full shadow">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-1 flex gap-2">
+                    <button type="button" onclick="closeCloseModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-xs">إلغاء</button>
+                    <button type="submit" id="confirmCloseBtn" class="w-2/3 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-3 rounded-xl text-xs shadow-md flex items-center justify-center gap-1.5">
+                        <i data-lucide="check-check" class="w-4 h-4"></i>
+                        <span>تأكيد إغلاق الملاحظة</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DELETE CONFIRMATION MODAL -->
+    <div id="deleteModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-5 space-y-4 text-center">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1">
+                <h3 class="font-extrabold text-slate-900 text-base">حذف الملاحظة نهائياً؟</h3>
+                <p id="deleteModalDesc" class="text-xs text-slate-500">سيتم حذف هذه الملاحظة من السحابة لدى جميع أعضاء الفريق ولا يمكن التراجع.</p>
+            </div>
+            <input type="hidden" id="deleteTargetId">
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="closeDeleteModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs">إلغاء</button>
+                <button type="button" id="confirmDeleteBtn" onclick="executeDeleteObservation()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-extrabold py-2.5 rounded-xl text-xs shadow-sm">نعم، حذف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- IMAGE LIGHTBOX MODAL -->
+    <div id="imageModal" onclick="closeImageModal()" class="fixed inset-0 bg-black/90 z-50 hidden flex flex-col items-center justify-center p-4">
+        <button onclick="closeImageModal()" class="absolute top-4 left-4 bg-white/20 text-white p-2 rounded-full">
+            <i data-lucide="x" class="w-6 h-6"></i>
+        </button>
+        <img id="modalFullImage" src="" alt="صورة مكبرة" class="max-w-full max-h-[82vh] rounded-xl object-contain shadow-2xl">
+        <p id="modalImageCaption" class="text-white text-xs font-bold mt-3 text-center bg-white/10 px-4 py-1.5 rounded-full"></p>
+    </div>
+
+    <!-- Firebase JS Modular SDK v10.12.2 -->
+    <script type="module">
+        import { initializeApp, deleteApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // ==========================================
+        // 1. PRE-CONFIGURED FIREBASE PROJECT (hse-walk)
+        // ==========================================
+        const defaultFirebaseConfig = {
+            apiKey: "AIzaSyAvGHch135xlQnhMZHzq7sjeRK9L8610Y8",
+            authDomain: "hse-walk.firebaseapp.com",
+            projectId: "hse-walk",
+            storageBucket: "hse-walk.firebasestorage.app",
+            messagingSenderId: "753270660510",
+            appId: "1:753270660510:web:a0acb3f7932eaade5a8a8f",
+            measurementId: "G-MG2XVYPFHP"
+        };
+
+        const COLLECTION_NAME = "hse_observations";
+        const OVERRIDE_CFG_KEY = "hse_walk_custom_firebase_cfg";
+
+        // ==========================================
+        // 2. EXACT TEAM MEMBERS & DEPARTMENTS
+        // ==========================================
+        const TEAM_MEMBERS = [
+            "م/ محمد جاد",
+            "م/ محمد وليد",
+            "مازن الدالي",
+            "مصطفي احمد",
+            "زياد عادل",
+            "احمد العجمي"
+        ];
+
+        const DEPARTMENTS = [
+            "البريتزل ١",
+            "البريتزل ٢",
+            "السيجار",
+            "المعمول",
+            "الزبدة",
+            "الموسمية",
+            "اللوز",
+            "مخزن ابو عوف",
+            "مخزن الدولية",
+            "مخزن المنتج التام",
+            "مبني الادارة",
+            "الورش",
+            "المرافق"
+        ];
+
+        // ==========================================
+        // 3. STATE MANAGEMENT
+        // ==========================================
+        let observations = [];
+        let db = null;
+        let unsubscribeSnapshot = null;
+        let activeConfig = defaultFirebaseConfig;
+
+        let filters = {
+            status: 'ALL',
+            risk: 'ALL',
+            department: 'ALL',
+            reporter: 'ALL',
+            search: ''
+        };
+
+        let uploadedPhotos = {
+            before: null,
+            after: null
+        };
+
+        // ==========================================
+        // 4. UI POPULATORS & HELPERS
+        // ==========================================
+        function populateDropdowns() {
+            const reporterIds = ['inputReporter', 'filterReporter', 'closeBySelect'];
+            reporterIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                TEAM_MEMBERS.forEach(name => {
+                    const opt = document.createElement('option');
+                    opt.value = name;
+                    opt.textContent = name;
+                    el.appendChild(opt);
+                });
+            });
+
+            const deptIds = ['inputDepartment', 'filterDepartment'];
+            deptIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                DEPARTMENTS.forEach(dept => {
+                    const opt = document.createElement('option');
+                    opt.value = dept;
+                    opt.textContent = dept;
+                    el.appendChild(opt);
+                });
+            });
+
+            const lastUser = localStorage.getItem('hse_last_reporter');
+            if (lastUser && TEAM_MEMBERS.includes(lastUser)) {
+                document.getElementById('inputReporter').value = lastUser;
+                document.getElementById('closeBySelect').value = lastUser;
+            }
+        }
+
+        function getCurrentDateTimeLocal() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            return now.toISOString().slice(0, 16);
+        }
+
+        function setHeaderStatus(state, message) {
+            const badge = document.getElementById('syncBadge');
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncText');
+            const errBanner = document.getElementById('errorBanner');
+
+            if (state === 'connected') {
+                badge.className = "flex items-center gap-1.5 bg-emerald-500/20 px-2.5 py-1.5 rounded-full text-[11px] border border-emerald-400/40 transition";
+                dot.className = "w-2 h-2 rounded-full bg-emerald-400 live-dot";
+                text.className = "font-bold text-emerald-200";
+                text.textContent = message || "متصل بالسحابة لحظياً";
+                errBanner.classList.add('hidden');
+            } else if (state === 'connecting') {
+                badge.className = "flex items-center gap-1.5 bg-amber-500/20 px-2.5 py-1.5 rounded-full text-[11px] border border-amber-400/40 transition";
+                dot.className = "w-2 h-2 rounded-full bg-amber-400 live-dot";
+                text.className = "font-bold text-amber-200";
+                text.textContent = message || "جاري الاتصال بالسحابة...";
+                errBanner.classList.add('hidden');
+            } else {
+                badge.className = "flex items-center gap-1.5 bg-red-500/25 px-2.5 py-1.5 rounded-full text-[11px] border border-red-400/50 transition";
+                dot.className = "w-2 h-2 rounded-full bg-red-400";
+                text.className = "font-bold text-red-200";
+                text.textContent = message || "خطأ في الاتصال";
+                errBanner.classList.remove('hidden');
+            }
+        }
+
+        // ==========================================
+        // 5. FIREBASE FIRESTORE CONNECTION
+        // ==========================================
+        async function initFirestore(configObj) {
+            setHeaderStatus('connecting', 'جاري الاتصال بالسحابة...');
+            document.getElementById('firebaseConfigInput').value = JSON.stringify(configObj, null, 2);
+
+            try {
+                if (unsubscribeSnapshot) {
+                    unsubscribeSnapshot();
+                    unsubscribeSnapshot = null;
+                }
+                for (const app of getApps()) {
+                    await deleteApp(app);
+                }
+
+                const app = initializeApp(configObj);
+                db = getFirestore(app);
+                activeConfig = configObj;
+
+                const colRef = collection(db, COLLECTION_NAME);
+                const q = query(colRef, orderBy('createdAt', 'desc'));
+
+                unsubscribeSnapshot = onSnapshot(q, (snapshot) => {
+                    setHeaderStatus('connected', 'متصل بالسحابة لحظياً');
+                    const items = [];
+                    snapshot.forEach(docSnap => {
+                        items.push({ id: docSnap.id, ...docSnap.data() });
+                    });
+                    observations = items;
+                    refreshAllViews();
+                }, (error) => {
+                    console.error("Firestore snapshot error:", error);
+                    setHeaderStatus('error', 'خطأ في الاتصال بالسحابة');
+                    document.getElementById('errorBannerMsg').textContent = `تعذر الوصول إلى Firestore: ${error.message}`;
+                });
+
+            } catch (err) {
+                console.error("Firebase init error:", err);
+                setHeaderStatus('error', 'خطأ في إعدادات الربط');
+                document.getElementById('errorBannerMsg').textContent = err.message;
+            }
+        }
+
+        window.retryConnection = function() {
+            initFirestore(activeConfig);
+        };
+
+        window.updateCustomFirebaseConfig = function() {
+            const raw = document.getElementById('firebaseConfigInput').value.trim();
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed.apiKey || !parsed.projectId) throw new Error("Missing keys");
+                localStorage.setItem(OVERRIDE_CFG_KEY, JSON.stringify(parsed));
+                initFirestore(parsed);
+                showToast('تم تحديث إعدادات الربط السحابي بنجاح!', 'success');
+            } catch {
+                showToast('صيغة JSON غير صحيحة، تأكد من نسخ الكائن بشكل سليم.', 'error');
+            }
+        };
+
+        window.resetDefaultFirebaseConfig = function() {
+            localStorage.removeItem(OVERRIDE_CFG_KEY);
+            initFirestore(defaultFirebaseConfig);
+            showToast('تمت استعادة إعدادات مشروع hse-walk الافتراضية.', 'success');
+        };
+
+        // ==========================================
+        // 6. IMAGE COMPRESSION (HTML5 CANVAS)
+        // ==========================================
+        window.triggerCamera = function(inputId, useCamera) {
+            const input = document.getElementById(inputId);
+            if (useCamera) {
+                input.setAttribute('capture', 'environment');
+            } else {
+                input.removeAttribute('capture');
+            }
+            input.click();
+        };
+
+        window.handleImageUpload = function(event, type) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    // Compress to max width 750px and JPEG quality 0.6 (~50-100 KB)
+                    const MAX_WIDTH = 750;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > MAX_WIDTH) {
+                        height = Math.round((height * MAX_WIDTH) / width);
+                        width = MAX_WIDTH;
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.6);
+                    uploadedPhotos[type] = compressedDataUrl;
+
+                    if (type === 'before') {
+                        document.getElementById('beforePhotoPreview').src = compressedDataUrl;
+                        document.getElementById('beforePhotoPlaceholder').classList.add('hidden');
+                        document.getElementById('beforePhotoPreviewContainer').classList.remove('hidden');
+                    } else {
+                        document.getElementById('afterPhotoPreview').src = compressedDataUrl;
+                        document.getElementById('afterPhotoPlaceholder').classList.add('hidden');
+                        document.getElementById('afterPhotoPreviewContainer').classList.remove('hidden');
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.clearPhoto = function(type) {
+            uploadedPhotos[type] = null;
+            if (type === 'before') {
+                document.getElementById('inputBeforePhoto').value = '';
+                document.getElementById('beforePhotoPreviewContainer').classList.add('hidden');
+                document.getElementById('beforePhotoPlaceholder').classList.remove('hidden');
+            } else {
+                document.getElementById('inputAfterPhoto').value = '';
+                document.getElementById('afterPhotoPreviewContainer').classList.add('hidden');
+                document.getElementById('afterPhotoPlaceholder').classList.remove('hidden');
+            }
+        };
+
+        // ==========================================
+        // 7. CRUD OPERATIONS (CREATE, CLOSE, DELETE)
+        // ==========================================
+        window.handleCreateObservation = async function(e) {
+            e.preventDefault();
+            if (!db) {
+                showToast('لا يوجد اتصال بقاعدة البيانات حالياً.', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('submitObsBtn');
+            btn.disabled = true;
+            btn.innerHTML = `<div class="spinner"></div><span>جاري الحفظ والإرسال للسحابة...</span>`;
+
+            try {
+                const reporter = document.getElementById('inputReporter').value;
+                const department = document.getElementById('inputDepartment').value;
+                const category = document.getElementById('inputCategory').value;
+                const discoveryDate = document.getElementById('inputDiscoveryDate').value;
+                const risk = document.querySelector('input[name="riskLevel"]:checked').value;
+                const description = document.getElementById('inputDescription').value.trim();
+                const action = document.getElementById('inputAction').value.trim();
+
+                localStorage.setItem('hse_last_reporter', reporter);
+
+                const now = Date.now();
+                const newId = `HSE-${new Date().getFullYear().toString().slice(-2)}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+                const newDoc = {
+                    id: newId,
+                    reporter,
+                    department,
+                    category,
+                    risk,
+                    description,
+                    action,
+                    discoveryDate,
+                    createdAt: now,
+                    status: 'OPEN',
+                    beforePhoto: uploadedPhotos.before || null,
+                    afterPhoto: null,
+                    closeDate: null,
+                    closedBy: null,
+                    closeNotes: null
+                };
+
+                await setDoc(doc(db, COLLECTION_NAME, newId), newDoc);
+
+                // Reset form
+                document.getElementById('inputDescription').value = '';
+                document.getElementById('inputAction').value = '';
+                clearPhoto('before');
+                document.querySelector('input[name="riskLevel"][value="MEDIUM"]').checked = true;
+                document.getElementById('inputDiscoveryDate').value = getCurrentDateTimeLocal();
+
+                showToast('تم إرسال الملاحظة بنجاح وظهرت لدى الفريق!', 'success');
+                switchTab('dashboard');
+            } catch (err) {
+                console.error("Create error:", err);
+                showToast('حدث خطأ أثناء الحفظ: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i><span>حفظ وإرسال الملاحظة للفريق</span>`;
+                lucide.createIcons();
+            }
+        };
+
+        window.openCloseModal = function(obsId) {
+            const obs = observations.find(o => o.id === obsId);
+            if (!obs) return;
+
+            document.getElementById('closeObsId').value = obs.id;
+            document.getElementById('closeDateInput').value = getCurrentDateTimeLocal();
+            document.getElementById('closeNotesInput').value = '';
+            clearPhoto('after');
+
+            const lastUser = localStorage.getItem('hse_last_reporter');
+            if (lastUser && TEAM_MEMBERS.includes(lastUser)) {
+                document.getElementById('closeBySelect').value = lastUser;
+            }
+
+            document.getElementById('closeObsSummary').innerHTML = `
+                <div class="flex items-center justify-between font-extrabold text-slate-800">
+                    <span>${obs.department}</span>
+                    <span class="text-emerald-700">${obs.id}</span>
+                </div>
+                <p class="text-slate-600 line-clamp-2">${obs.description}</p>
+            `;
+
+            document.getElementById('closeModal').classList.remove('hidden');
+        };
+
+        window.closeCloseModal = function() {
+            document.getElementById('closeModal').classList.add('hidden');
+        };
+
+        window.handleCloseFindingSubmit = async function(e) {
+            e.preventDefault();
+            if (!db) return;
+
+            const btn = document.getElementById('confirmCloseBtn');
+            btn.disabled = true;
+            btn.innerHTML = `<div class="spinner"></div><span>جاري التحديث...</span>`;
+
+            try {
+                const obsId = document.getElementById('closeObsId').value;
+                const closedBy = document.getElementById('closeBySelect').value;
+                const closeDate = document.getElementById('closeDateInput').value;
+                const closeNotes = document.getElementById('closeNotesInput').value.trim();
+                const afterPhoto = uploadedPhotos.after || null;
+
+                localStorage.setItem('hse_last_reporter', closedBy);
+
+                await updateDoc(doc(db, COLLECTION_NAME, obsId), {
+                    status: 'CLOSED',
+                    closedBy,
+                    closeDate,
+                    closeNotes,
+                    afterPhoto
+                });
+
+                closeCloseModal();
+                showToast('تم إغلاق الملاحظة وتوثيق التصحيح بنجاح!', 'success');
+            } catch (err) {
+                console.error("Close error:", err);
+                showToast('تعذر إغلاق الملاحظة: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="check-check" class="w-4 h-4"></i><span>تأكيد إغلاق الملاحظة</span>`;
+                lucide.createIcons();
+            }
+        };
+
+        window.promptDeleteObservation = function(obsId) {
+            document.getElementById('deleteTargetId').value = obsId;
+            document.getElementById('deleteModal').classList.remove('hidden');
+        };
+
+        window.closeDeleteModal = function() {
+            document.getElementById('deleteModal').classList.add('hidden');
+        };
+
+        window.executeDeleteObservation = async function() {
+            const obsId = document.getElementById('deleteTargetId').value;
+            if (!obsId || !db) return;
+
+            const btn = document.getElementById('confirmDeleteBtn');
+            btn.disabled = true;
+            btn.textContent = 'جاري الحذف...';
+
+            try {
+                await deleteDoc(doc(db, COLLECTION_NAME, obsId));
+                closeDeleteModal();
+                showToast('تم حذف الملاحظة بنجاح.', 'success');
+            } catch (err) {
+                console.error("Delete error:", err);
+                showToast('تعذر الحذف: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'نعم، حذف';
+            }
+        };
+
+        // ==========================================
+        // 8. RENDERING DASHBOARD, CARDS & STATS
+        // ==========================================
+        function refreshAllViews() {
+            updateKPIs();
+            renderObservations();
+            renderReports();
+        }
+
+        function updateKPIs() {
+            const total = observations.length;
+            const openCount = observations.filter(o => o.status === 'OPEN').length;
+            const closedCount = observations.filter(o => o.status === 'CLOSED').length;
+            const highOpenCount = observations.filter(o => o.status === 'OPEN' && o.risk === 'HIGH').length;
+            const rate = total > 0 ? Math.round((closedCount / total) * 100) : 0;
+
+            document.getElementById('kpi-total').textContent = total;
+            document.getElementById('kpi-open').textContent = openCount;
+            document.getElementById('kpi-high').textContent = highOpenCount;
+            document.getElementById('kpi-closed').textContent = closedCount;
+            document.getElementById('kpi-rate').textContent = `${rate}%`;
+        }
+
+        window.setQuickFilter = function(type, val) {
+            if (type === 'status') {
+                filters.status = val;
+                ['ALL', 'OPEN', 'CLOSED'].forEach(s => {
+                    const btn = document.getElementById(`filter-status-${s}`);
+                    btn.className = (s === val)
+                        ? "px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-800 text-white transition"
+                        : "px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600 hover:bg-slate-200 transition";
+                });
+            } else if (type === 'risk') {
+                filters.risk = val;
+                ['ALL', 'HIGH', 'MEDIUM', 'LOW'].forEach(r => {
+                    const btn = document.getElementById(`filter-risk-${r}`);
+                    const active = filters.risk === r;
+                    if (r === 'ALL') btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${active ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`;
+                    if (r === 'HIGH') btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition ${active ? 'bg-red-600 text-white border-red-600' : 'bg-red-50 text-red-700 border-red-200'}`;
+                    if (r === 'MEDIUM') btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition ${active ? 'bg-orange-500 text-white border-orange-500' : 'bg-orange-50 text-orange-700 border-orange-200'}`;
+                    if (r === 'LOW') btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition ${active ? 'bg-sky-600 text-white border-sky-600' : 'bg-sky-50 text-sky-700 border-sky-200'}`;
+                });
+            }
+            renderObservations();
+        };
+
+        window.resetAllFilters = function() {
+            filters = { status: 'ALL', risk: 'ALL', department: 'ALL', reporter: 'ALL', search: '' };
+            document.getElementById('searchInput').value = '';
+            document.getElementById('filterDepartment').value = 'ALL';
+            document.getElementById('filterReporter').value = 'ALL';
+            setQuickFilter('status', 'ALL');
+            setQuickFilter('risk', 'ALL');
+        };
+
+        function formatDateArabic(dateStr) {
+            if (!dateStr) return 'غير محدد';
+            try {
+                const d = new Date(dateStr);
+                return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }) + ' • ' + 
+                       d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+            } catch {
+                return dateStr;
+            }
+        }
+
+        function getFilteredObservations() {
+            filters.department = document.getElementById('filterDepartment').value;
+            filters.reporter = document.getElementById('filterReporter').value;
+            filters.search = document.getElementById('searchInput').value.trim().toLowerCase();
+
+            return observations.filter(obs => {
+                if (filters.status !== 'ALL' && obs.status !== filters.status) return false;
+                if (filters.risk !== 'ALL' && obs.risk !== filters.risk) return false;
+                if (filters.department !== 'ALL' && obs.department !== filters.department) return false;
+                if (filters.reporter !== 'ALL' && obs.reporter !== filters.reporter) return false;
+                if (filters.search) {
+                    const hay = `${obs.id} ${obs.description} ${obs.action || ''} ${obs.department} ${obs.reporter} ${obs.category}`.toLowerCase();
+                    if (!hay.includes(filters.search)) return false;
+                }
+                return true;
+            });
+        }
+
+        window.renderObservations = function() {
+            const filtered = getFilteredObservations();
+            document.getElementById('filteredCount').textContent = filtered.length;
+            const container = document.getElementById('observationsList');
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2.5">
+                        <div class="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center mx-auto text-emerald-700">
+                            <i data-lucide="clipboard-check" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="font-bold text-slate-800 text-sm">لا توجد ملاحظات مسجلة حالياً</h3>
+                        <p class="text-xs text-slate-500">اضغط على زر <strong>"إضافة ملاحظة +"</strong> بالأسفل لتسجيل أول ملاحظة من جولتك اليومية.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = filtered.map(obs => {
+                const riskMap = {
+                    HIGH: { label: 'عالي (High)', cls: 'risk-high-badge', bar: 'bg-red-600' },
+                    MEDIUM: { label: 'متوسط (Medium)', cls: 'risk-medium-badge', bar: 'bg-orange-500' },
+                    LOW: { label: 'منخفض (Low)', cls: 'risk-low-badge', bar: 'bg-sky-500' }
+                };
+                const rInfo = riskMap[obs.risk] || riskMap.MEDIUM;
+                const isClosed = obs.status === 'CLOSED';
+
+                // Side-by-side Before & After Photos when closed, or single photo when open
+                let photosHtml = '';
+                if (obs.beforePhoto && obs.afterPhoto) {
+                    photosHtml = `
+                        <div class="grid grid-cols-2 gap-2 mt-2.5">
+                            <div class="relative cursor-pointer" onclick="openImageModal('${obs.beforePhoto}', 'قبل التصحيح - ${obs.department}')">
+                                <img src="${obs.beforePhoto}" alt="قبل" class="w-full h-36 object-cover rounded-xl border border-slate-200">
+                                <span class="absolute bottom-1.5 right-1.5 bg-red-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">قبل التصحيح</span>
+                            </div>
+                            <div class="relative cursor-pointer" onclick="openImageModal('${obs.afterPhoto}', 'بعد التصحيح - ${obs.department}')">
+                                <img src="${obs.afterPhoto}" alt="بعد" class="w-full h-36 object-cover rounded-xl border border-emerald-300">
+                                <span class="absolute bottom-1.5 right-1.5 bg-emerald-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">بعد التصحيح</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (obs.beforePhoto) {
+                    photosHtml = `
+                        <div class="mt-2.5 relative cursor-pointer" onclick="openImageModal('${obs.beforePhoto}', '${obs.department} - ${obs.id}')">
+                            <img src="${obs.beforePhoto}" alt="صورة الملاحظة" class="w-full h-44 sm:h-52 object-cover rounded-xl border border-slate-200">
+                            <span class="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] px-2 py-1 rounded-lg flex items-center gap-1">
+                                <i data-lucide="maximize-2" class="w-3 h-3"></i>
+                                <span>تكبير الصورة</span>
+                            </span>
+                        </div>
+                    `;
+                }
+
+                let closureHtml = '';
+                if (isClosed) {
+                    closureHtml = `
+                        <div class="mt-3 bg-emerald-50/90 border border-emerald-200 rounded-xl p-2.5 text-xs space-y-1">
+                            <div class="flex items-center justify-between text-emerald-800 font-bold">
+                                <span class="flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> القائم بالإغلاق: ${obs.closedBy || 'الفريق'}</span>
+                                <span class="text-[11px] font-normal text-emerald-700">${formatDateArabic(obs.closeDate)}</span>
+                            </div>
+                            <p class="text-emerald-950">${obs.closeNotes || ''}</p>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <article class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden relative">
+                        <div class="h-1.5 w-full ${isClosed ? 'bg-emerald-600' : rInfo.bar}"></div>
+                        <div class="p-3.5 sm:p-4">
+                            <!-- Top Meta Row -->
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="text-[11px] font-extrabold text-slate-400">${obs.id}</span>
+                                        <span class="text-slate-300">•</span>
+                                        <span class="text-xs font-extrabold text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200/60">${obs.department}</span>
+                                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg ${rInfo.cls}">${rInfo.label}</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 font-semibold mt-1">${obs.category}</p>
+                                </div>
+
+                                <span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-full ${isClosed ? 'status-closed-badge' : 'status-open-badge'}">
+                                    ${isClosed ? 'مغلق ✓' : 'مفتوح'}
+                                </span>
+                            </div>
+
+                            <!-- Photo(s) -->
+                            ${photosHtml}
+
+                            <!-- Description & Corrective Action -->
+                            <div class="mt-3 space-y-2">
+                                <p class="text-sm font-bold text-slate-800 leading-relaxed">${obs.description}</p>
+                                
+                                ${obs.action ? `
+                                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/70 text-xs flex items-start gap-1.5 text-slate-700">
+                                        <i data-lucide="wrench" class="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5"></i>
+                                        <span><strong class="text-slate-900">الإجراء المطلوب:</strong> ${obs.action}</span>
+                                    </div>
+                                ` : ''}
+                            </div>
+
+                            ${closureHtml}
+
+                            <!-- Footer: Reporter, Discovery Date & Action Buttons -->
+                            <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                                <div class="text-[11px] text-slate-500 space-y-0.5">
+                                    <div class="flex items-center gap-1 font-bold text-slate-700">
+                                        <i data-lucide="user-check" class="w-3.5 h-3.5 text-emerald-700"></i>
+                                        <span>المُبلّغ: ${obs.reporter}</span>
+                                    </div>
+                                    <div class="flex items-center gap-1 text-slate-400">
+                                        <i data-lucide="calendar" class="w-3 h-3"></i>
+                                        <span>الاكتشاف: ${formatDateArabic(obs.discoveryDate)}</span>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-1.5">
+                                    <button onclick="promptDeleteObservation('${obs.id}')" title="حذف الملاحظة" class="bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 p-2 rounded-xl border border-slate-200 transition">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+
+                                    <button onclick="shareSingleWhatsApp('${obs.id}')" title="مشاركة واتساب" class="bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 p-2 rounded-xl border border-slate-200 transition">
+                                        <i data-lucide="share-2" class="w-4 h-4"></i>
+                                    </button>
+                                    
+                                    ${!isClosed ? `
+                                        <button onclick="openCloseModal('${obs.id}')" class="bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                                            <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                                            <span>إغلاق الملاحظة</span>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        };
+
+        function renderReports() {
+            const deptCounts = {};
+            DEPARTMENTS.forEach(d => deptCounts[d] = { total: 0, open: 0 });
+            observations.forEach(o => {
+                if (!deptCounts[o.department]) deptCounts[o.department] = { total: 0, open: 0 };
+                deptCounts[o.department].total++;
+                if (o.status === 'OPEN') deptCounts[o.department].open++;
+            });
+
+            const sortedDepts = Object.entries(deptCounts)
+                .filter(([_, data]) => data.total > 0)
+                .sort((a, b) => b[1].total - a[1].total);
+
+            const maxDept = sortedDepts.length > 0 ? sortedDepts[0][1].total : 1;
+            const deptContainer = document.getElementById('deptStatsContainer');
+
+            if (sortedDepts.length === 0) {
+                deptContainer.innerHTML = `<p class="text-xs text-slate-400">لا توجد بيانات مسجلة بعد.</p>`;
+            } else {
+                deptContainer.innerHTML = sortedDepts.map(([dept, data]) => {
+                    const pct = Math.round((data.total / maxDept) * 100);
+                    return `
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-bold">
+                                <span class="text-slate-800">${dept}</span>
+                                <span class="text-slate-500">${data.total} ملاحظات (<span class="text-amber-600">${data.open} مفتوح</span>)</span>
+                            </div>
+                            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                                <div class="bg-emerald-700 h-full rounded-full" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const teamCounts = {};
+            TEAM_MEMBERS.forEach(m => teamCounts[m] = 0);
+            observations.forEach(o => {
+                teamCounts[o.reporter] = (teamCounts[o.reporter] || 0) + 1;
+            });
+
+            document.getElementById('teamStatsContainer').innerHTML = Object.entries(teamCounts).map(([name, count]) => `
+                <div class="bg-slate-50 border border-slate-200/80 p-2.5 rounded-xl flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-700 truncate">${name}</span>
+                    <span class="bg-emerald-100 text-emerald-800 text-xs font-extrabold px-2 py-0.5 rounded-lg">${count}</span>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // 9. NAVIGATION, EXPORT & WHATSAPP SHARING
+        // ==========================================
+        window.switchTab = function(tabName) {
+            ['dashboard', 'add', 'reports'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+            });
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+
+            document.getElementById('nav-dashboard').className = `flex flex-col items-center justify-center w-full h-full transition ${tabName === 'dashboard' ? 'text-emerald-800 font-extrabold' : 'text-slate-400 font-bold'}`;
+            document.getElementById('nav-reports').className = `flex flex-col items-center justify-center w-full h-full transition ${tabName === 'reports' ? 'text-emerald-800 font-extrabold' : 'text-slate-400 font-bold'}`;
+
+            if (tabName === 'add') {
+                document.getElementById('inputDiscoveryDate').value = getCurrentDateTimeLocal();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.openImageModal = function(src, caption) {
+            document.getElementById('modalFullImage').src = src;
+            document.getElementById('modalImageCaption').textContent = caption || '';
+            document.getElementById('imageModal').classList.remove('hidden');
+        };
+
+        window.closeImageModal = function() {
+            document.getElementById('imageModal').classList.add('hidden');
+        };
+
+        window.exportToCSV = function() {
+            const listToExport = getFilteredObservations().length > 0 ? getFilteredObservations() : observations;
+            if (listToExport.length === 0) {
+                showToast('لا توجد ملاحظات لتصديرها حالياً.', 'error');
+                return;
+            }
+
+            const headers = [
+                'ID',
+                'التاريخ',
+                'القسم',
+                'المُبلّغ',
+                'درجة الخطورة',
+                'التصنيف',
+                'وصف الملاحظة',
+                'الإجراء المطلوب',
+                'الحالة',
+                'تاريخ الإغلاق',
+                'القائم بالإغلاق',
+                'إجراء الإغلاق'
+            ];
+
+            const riskLabels = { HIGH: 'عالي', MEDIUM: 'متوسط', LOW: 'منخفض' };
+            const rows = listToExport.map(o => [
+                o.id,
+                o.discoveryDate ? o.discoveryDate.replace('T', ' ') : '',
+                o.department,
+                o.reporter,
+                riskLabels[o.risk] || o.risk,
+                `"${(o.category || '').replace(/"/g, '""')}"`,
+                `"${(o.description || '').replace(/"/g, '""')}"`,
+                `"${(o.action || '').replace(/"/g, '""')}"`,
+                o.status === 'CLOSED' ? 'مغلق' : 'مفتوح',
+                o.closeDate ? o.closeDate.replace('T', ' ') : '',
+                o.closedBy || '',
+                `"${(o.closeNotes || '').replace(/"/g, '""')}"`
+            ]);
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const today = new Date().toISOString().slice(0, 10);
+            link.href = url;
+            link.setAttribute('download', `HSE_Daily_Walk_${today}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('تم تحميل تقرير Excel (CSV) بنجاح!', 'success');
+        };
+
+        window.shareAppLinkWithTeam = function() {
+            const appUrl = window.location.href;
+            const msg = `*نظام متابعة جولات السلامة اليومية (HSE Daily Walk)* 🛡️\n` +
+                        `افتح الرابط التالي من هاتفك للدخول مباشرة وتسجيل ومتابعة ملاحظات السلامة لحظياً مع الفريق:\n\n${appUrl}`;
+
+            copyTextToClipboard(appUrl, 'تم نسخ رابط التطبيق! يمكنك لصقه في جروب الفريق.');
+            if (navigator.share) {
+                navigator.share({
+                    title: 'نظام متابعة جولات السلامة اليومية | HSE Daily Walk',
+                    text: 'رابط نظام متابعة جولات السلامة اليومية للفريق',
+                    url: appUrl
+                }).catch(() => {});
+            } else {
+                window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+            }
+        };
+
+        window.shareSingleWhatsApp = function(obsId) {
+            const obs = observations.find(o => o.id === obsId);
+            if (!obs) return;
+
+            const riskText = obs.risk === 'HIGH' ? '🔴 عالي' : (obs.risk === 'MEDIUM' ? '🟠 متوسط' : '🔵 منخفض');
+            const statusText = obs.status === 'CLOSED' ? '✅ مغلق' : '⏳ مفتوح';
+
+            const msg = `*تقرير جولة السلامة اليومية (HSE Walk)*\n` +
+                        `• *رقم الملاحظة:* ${obs.id}\n` +
+                        `• *القسم:* ${obs.department}\n` +
+                        `• *درجة الخطورة:* ${riskText}\n` +
+                        `• *الحالة:* ${statusText}\n` +
+                        `• *الملاحظة:* ${obs.description}\n` +
+                        (obs.action ? `• *الإجراء المطلوب:* ${obs.action}\n` : '') +
+                        `• *المُبلّغ:* ${obs.reporter}\n` +
+                        `• *التاريخ:* ${obs.discoveryDate ? obs.discoveryDate.replace('T', ' ') : ''}`;
+
+            copyTextToClipboard(msg, 'تم نسخ ملخص الملاحظة وفتح واتساب');
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        };
+
+        window.shareSystemWhatsApp = function() {
+            const openObs = observations.filter(o => o.status === 'OPEN');
+            const highCount = openObs.filter(o => o.risk === 'HIGH').length;
+
+            let msg = `*ملخص جولات السلامة اليومية (HSE Daily Walk)*\n` +
+                      `📊 إجمالي الملاحظات: ${observations.length}\n` +
+                      `⏳ المفتوحة حالياً: ${openObs.length} (منها ${highCount} عالية الخطورة)\n` +
+                      `✅ المغلقة: ${observations.length - openObs.length}\n\n`;
+
+            if (openObs.length > 0) {
+                msg += `*أهم الملاحظات المفتوحة:*\n`;
+                openObs.slice(0, 5).forEach((o, i) => {
+                    msg += `${i + 1}. [${o.department}] ${o.description} (${o.reporter})\n`;
+                });
+            }
+
+            copyTextToClipboard(msg, 'تم نسخ الملخص وفتح واتساب');
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+        };
+
+        function copyTextToClipboard(text, toastMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                if (toastMsg) showToast(toastMsg, 'success');
+            } catch (err) {
+                console.warn('Copy fallback failed', err);
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-slate-900 text-white border-emerald-500' : 'bg-red-700 text-white border-red-400';
+            toast.className = `${bgClass} border-r-4 px-4 py-3 rounded-xl shadow-xl text-xs font-bold flex items-center justify-between transition-all duration-300`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // ==========================================
+        // 10. INITIALIZE ON LOAD
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            populateDropdowns();
+            document.getElementById('inputDiscoveryDate').value = getCurrentDateTimeLocal();
+            lucide.createIcons();
+
+            let cfgToUse = defaultFirebaseConfig;
+            try {
+                const customSaved = localStorage.getItem(OVERRIDE_CFG_KEY);
+                if (customSaved) cfgToUse = JSON.parse(customSaved);
+            } catch (_) {}
+
+            initFirestore(cfgToUse);
+        });
+    </script>
+</body>
+</html>
